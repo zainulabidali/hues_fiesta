@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a1410" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23F15A24'/%3E%3Ccircle cx='32' cy='32' r='20' fill='%23F5B041'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%231E88E5'/%3E%3C/svg%3E"
+  />
+  <title>Hues Fiesta — Hadeeqa Indian English Medium School | Annual Meet 2027</title>
+  <meta
+    name="description"
+    content="You are warmly invited to Hues Fiesta — Celebration of Talents, the Annual Meet of Hadeeqa Indian English Medium School on 02 February 2027 at Near Chillies Hyper Market, Theruvath."
+  />
+
+  <!-- Open Graph / WhatsApp Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Hues Fiesta — Hadeeqa Indian English Medium School" />
+  <meta
+    property="og:description"
+    content="Celebration of Talents • Annual Meet on 02 February 2027 • Near Chillies Hyper Market, Theruvath. Tap to open your digital invitation!"
+  />
+  <!-- Update og:image to assets/poster.jpg if you add a dedicated poster image -->
+  <meta property="og:image" content="asset/ezgif-frame-240.jpg" />
+  <meta property="og:image:alt" content="Hues Fiesta — Hadeeqa Indian English Medium School Annual Meet" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Hues Fiesta — Hadeeqa Indian English Medium School" />
+  <meta
+    name="twitter:description"
+    content="Celebration of Talents • Annual Meet on 02 February 2027 • Near Chillies Hyper Market, Theruvath."
+  />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Preloader Overlay -->
+  <div id="preloader" class="preloader" role="status" aria-live="polite" aria-label="Loading invitation">
+    <div class="preloader-card">
+      <div class="preloader-dots" aria-hidden="true">
+        <span class="dot dot-lime"></span>
+        <span class="dot dot-coral"></span>
+        <span class="dot dot-magenta"></span>
+        <span class="dot dot-blue"></span>
+        <span class="dot dot-gold"></span>
+      </div>
+      <p class="preloader-school" data-bind="schoolName">Hadeeqa Indian English Medium School</p>
+      <h1 class="preloader-title" data-bind="eventName">Hues Fiesta</h1>
+      <div class="preloader-bar-track" aria-hidden="true">
+        <div id="preloader-bar" class="preloader-bar-fill"></div>
+      </div>
+      <p id="preloader-percent" class="preloader-percent">0%</p>
+    </div>
+  </div>
+
+  <!-- Fixed Fullscreen Canvas -->
+  <div class="canvas-stage" aria-hidden="true">
+    <canvas id="hero-canvas"></canvas>
+    <div id="canvas-vignette" class="canvas-vignette"></div>
+  </div>
+
+  <!-- Floating Audio Toggle Button -->
+  <button
+    id="audio-toggle"
+    class="audio-toggle is-hidden"
+    type="button"
+    aria-label="Toggle background music"
+    aria-pressed="false"
+  >
+    <span class="audio-waves" aria-hidden="true">
+      <span class="wave-bar"></span>
+      <span class="wave-bar"></span>
+      <span class="wave-bar"></span>
+      <span class="wave-bar"></span>
+    </span>
+    <span id="audio-label" class="audio-label">Music Off</span>
+  </button>
+
+  <!-- Intro Gate / Tap to Enter Overlay -->
+  <section id="intro-gate" class="intro-gate" aria-label="Invitation Entrance">
+    <div class="intro-gate-inner glass-card">
+      <span class="badge-pill">Annual Meet 2027</span>
+      <p class="intro-school" data-bind="schoolName">Hadeeqa Indian English Medium School</p>
+      <h2 class="intro-event" data-bind="eventName">Hues Fiesta</h2>
+      <p class="intro-tagline">Celebration of Talents</p>
+      <button id="enter-btn" class="enter-btn" type="button">
+        <span class="enter-btn-glow" aria-hidden="true"></span>
+        <span class="enter-btn-text">Tap to Enter</span>
+        <svg class="enter-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14" />
+          <path d="m12 5 7 7-7 7" />
+        </svg>
+      </button>
+      <p class="intro-hint">Open the gates to begin your journey</p>
+    </div>
+  </section>
+
+  <!-- Floating Scroll Down Indicator -->
+  <div id="scroll-indicator" class="scroll-indicator is-hidden" aria-hidden="true">
+    <span class="scroll-indicator-text">Scroll Down</span>
+    <div class="scroll-mouse">
+      <span class="scroll-wheel"></span>
+    </div>
+  </div>
+
+  <!-- Fixed Overlay Layer for Scroll-Synced Sections -->
+  <main id="overlay-stage" class="overlay-stage" aria-live="polite">
+    <!-- 1. Hero Section -->
+    <section id="section-hero" class="story-section story-section--bottom" aria-label="Welcome">
+      <div class="glass-card story-card">
+        <div class="festive-accent-line" aria-hidden="true"></div>
+        <p class="eyebrow" data-bind="schoolName">Hadeeqa Indian English Medium School</p>
+        <h2 class="display-title" data-bind="eventName">Hues Fiesta</h2>
+        <p class="subtitle">Celebration of Talents</p>
+      </div>
+    </section>
+
+    <!-- 2. About Section -->
+    <section id="section-about" class="story-section story-section--bottom" aria-label="About the Annual Meet">
+      <div class="glass-card story-card">
+        <span class="section-tag tag-coral">Warm Invitation</span>
+        <h2 class="section-heading">Join Us for the Hadeeqa Annual Meet</h2>
+        <p class="section-body">
+          With immense joy, we invite parents, students, alumni, and well-wishers to an unforgettable evening of colour, creativity, and youthful brilliance as our young stars light up the stage.
+        </p>
+      </div>
+    </section>
+
+    <!-- 3. Highlights Section -->
+    <section id="section-highlights" class="story-section story-section--bottom" aria-label="Event Highlights">
+      <div class="glass-card story-card">
+        <span class="section-tag tag-blue">What Awaits You</span>
+        <h2 class="section-heading">Evening Highlights</h2>
+        <ul class="highlights-grid" role="list">
+          <li class="highlight-pill pill-lime">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span>Cultural Fest</span>
+          </li>
+          <li class="highlight-pill pill-coral">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span>Stage Performances</span>
+          </li>
+          <li class="highlight-pill pill-magenta">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span>Talent Showcase</span>
+          </li>
+          <li class="highlight-pill pill-gold">
+            <span class="pill-dot" aria-hidden="true"></span>
+            <span>Award Ceremony</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 4. Event Details & Stage Pause Section (End of Scroll) -->
+    <section id="section-details" class="story-section story-section--details" aria-label="Event Details and Actions">
+      <div class="glass-card details-card">
+        <div class="details-header">
+          <span class="section-tag tag-gold">Save the Date</span>
+          <h2 class="details-title" data-bind="eventName">Hues Fiesta</h2>
+          <p class="details-school" data-bind="schoolName">Hadeeqa Indian English Medium School</p>
+        </div>
+
+        <!-- Key Event Info -->
+        <div class="info-grid">
+          <div class="info-item">
+            <span class="info-icon info-icon--coral" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </span>
+            <div>
+              <span class="info-label">Date</span>
+              <strong class="info-value" data-bind="eventDateDisplay">02 February 2027</strong>
+            </div>
+          </div>
+
+          <div class="info-item">
+            <span class="info-icon info-icon--blue" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </span>
+            <div>
+              <span class="info-label">Time</span>
+              <strong class="info-value" data-bind="eventTime">04:00 PM Onwards</strong>
+            </div>
+          </div>
+
+          <div class="info-item info-item--full">
+            <span class="info-icon info-icon--lime" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+            </span>
+            <div>
+              <span class="info-label">Venue</span>
+              <strong class="info-value" data-bind="venueName">Near Chillies Hyper Market | Theruvath</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Countdown Timer -->
+        <div class="countdown-wrap" aria-label="Countdown to Hues Fiesta">
+          <p class="countdown-heading">Counting Down to the Celebration</p>
+          <div id="countdown-grid" class="countdown-grid">
+            <div class="countdown-box">
+              <span id="cd-days" class="cd-num">00</span>
+              <span class="cd-label">Days</span>
+            </div>
+            <div class="countdown-box">
+              <span id="cd-hours" class="cd-num">00</span>
+              <span class="cd-label">Hours</span>
+            </div>
+            <div class="countdown-box">
+              <span id="cd-mins" class="cd-num">00</span>
+              <span class="cd-label">Mins</span>
+            </div>
+            <div class="countdown-box">
+              <span id="cd-secs" class="cd-num">00</span>
+              <span class="cd-label">Secs</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="actions-grid">
+          <a id="btn-directions" class="action-btn action-btn--primary" href="#" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="3 11 22 2 13 21 11 13 3 11" />
+            </svg>
+            <span>Get Directions</span>
+          </a>
+
+          <button id="btn-calendar" class="action-btn action-btn--gold" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+              <line x1="12" y1="14" x2="12" y2="18" />
+              <line x1="10" y1="16" x2="14" y2="16" />
+            </svg>
+            <span>Add to Calendar</span>
+          </button>
+
+          <a id="btn-whatsapp" class="action-btn action-btn--lime" href="#" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+            </svg>
+            <span>WhatsApp RSVP</span>
+          </a>
+
+          <button id="btn-share" class="action-btn action-btn--magenta" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+            <span>Share Invitation</span>
+          </button>
+
+          <a id="btn-call" class="action-btn action-btn--outline action-btn--full" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+            </svg>
+            <span>Call School Office</span>
+          </a>
+        </div>
+
+        <!-- Minimal Footer -->
+        <footer class="card-footer">
+          <p>&copy; 2027 <span data-bind="schoolName">Hadeeqa Indian English Medium School</span> • Hues Fiesta</p>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <!-- Scrollable Track Driving GSAP ScrollTrigger -->
+  <div id="scroll-track" class="scroll-track" aria-hidden="true"></div>
+
+  <!-- GSAP & ScrollTrigger -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+  <script src="script.js" defer></script>
+</body>
+</html>
