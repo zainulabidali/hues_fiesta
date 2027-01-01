@@ -19,9 +19,9 @@ const CONFIG = {
   venueName: 'Near Chillies Hyper Market | Theruvath',
 
   // Links & Contact
-  mapUrl: 'https://maps.google.com/?q=Chillies+Hyper+Market+Theruvath',
-  whatsappNumber: '919876543210',
-  phoneNumber: '+919876543210',
+  mapUrl: 'https://maps.app.goo.gl/8JH7No8JM1y2YKvZ8',
+  whatsappNumber: '919895149155',
+  phoneNumber: '+919895149155',
 };
 
 /* ============================================================================
