@@ -36,7 +36,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Poppins:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
 
@@ -93,8 +93,7 @@
       <h2 class="intro-event" data-bind="eventName">Hues Fiesta</h2>
       <p class="intro-tagline">Celebration of Talents</p>
       <button id="enter-btn" class="enter-btn" type="button">
-        <span class="enter-btn-glow" aria-hidden="true"></span>
-        <span class="enter-btn-text">Tap to Enter</span>
+        <span class="enter-btn-text">Open Invitation</span>
         <svg class="enter-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M5 12h14" />
           <path d="m12 5 7 7-7 7" />
@@ -295,7 +294,8 @@
   <!-- Scrollable Track Driving GSAP ScrollTrigger -->
   <div id="scroll-track" class="scroll-track" aria-hidden="true"></div>
 
-  <!-- GSAP & ScrollTrigger -->
+  <!-- Lenis Smooth Scroll, GSAP & ScrollTrigger -->
+  <script src="https://unpkg.com/lenis@1.1.18/dist/lenis.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
   <script src="script.js" defer></script>

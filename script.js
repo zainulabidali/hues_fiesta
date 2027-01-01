@@ -14,13 +14,13 @@ const CONFIG = {
   padLength: 3,
   startFrame: 1,
 
-  // Number of frames to play automatically when tapping "Tap to Enter"
+  // Number of frames to play automatically when tapping "Open Invitation"
   gateOpenEndFrame: 36,
-  // Priority frames to preload before dismissing the preloader
-  initialPreloadCount: 28,
+  // Priority frames to decode before showing the intro gate
+  initialPreloadCount: 25,
 
   // Audio Settings
-  musicPath: 'assets/bg-music.mp3',
+  musicPath: 'assets/bg-music.mpeg',
   musicVolume: 0.45,
 
   // Event Details
@@ -56,11 +56,15 @@ const audioLabelEl = document.getElementById('audio-label');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const images = new Array(CONFIG.totalFrames);
+const frameCache = new Array(CONFIG.totalFrames);
 const loadedFlags = new Array(CONFIG.totalFrames).fill(false);
-const playhead = { frame: 0 };
 
+let targetFrame = 0;
+let currentFrame = 0;
 let lastDrawnIndex = -1;
+let forceRedraw = false;
+
+let lenis = null;
 let bgAudio = null;
 let isAudioPlaying = false;
 let audioAvailable = true;
@@ -93,7 +97,7 @@ function bindConfigText() {
 }
 
 /* ============================================================================
-   Canvas Sizing & Cover Drawing (Retina / Mobile 60fps Safe)
+   Canvas Sizing & Cover Drawing (Retina / 60fps Safe)
    ============================================================================ */
 function resizeCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -106,32 +110,31 @@ function resizeCanvas() {
   canvas.style.height = `${height}px`;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  lastDrawnIndex = -1;
-  drawFrame(Math.round(playhead.frame));
+  forceRedraw = true;
 }
 
 function findNearestLoadedFrame(targetIndex) {
-  if (loadedFlags[targetIndex]) return images[targetIndex];
+  if (loadedFlags[targetIndex]) return frameCache[targetIndex];
   for (let offset = 1; offset < CONFIG.totalFrames; offset++) {
     const prev = targetIndex - offset;
-    if (prev >= 0 && loadedFlags[prev]) return images[prev];
+    if (prev >= 0 && loadedFlags[prev]) return frameCache[prev];
     const next = targetIndex + offset;
-    if (next < CONFIG.totalFrames && loadedFlags[next]) return images[next];
+    if (next < CONFIG.totalFrames && loadedFlags[next]) return frameCache[next];
   }
   return null;
 }
 
 function drawFrame(rawIndex) {
   const index = Math.max(0, Math.min(CONFIG.totalFrames - 1, Math.round(rawIndex)));
-  if (index === lastDrawnIndex && loadedFlags[index]) return;
+  const drawable = findNearestLoadedFrame(index);
+  if (!drawable) return;
 
-  const img = findNearestLoadedFrame(index);
-  if (!img || !img.complete || img.naturalWidth === 0) return;
+  const iw = drawable.naturalWidth || drawable.width;
+  const ih = drawable.naturalHeight || drawable.height;
+  if (!iw || !ih) return;
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const iw = img.naturalWidth;
-  const ih = img.naturalHeight;
 
   // object-fit: cover math
   const scale = Math.max(vw / iw, vh / ih);
@@ -141,29 +144,60 @@ function drawFrame(rawIndex) {
   const offsetY = (vh - drawH) * 0.5;
 
   ctx.clearRect(0, 0, vw, vh);
-  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+  ctx.drawImage(drawable, offsetX, offsetY, drawW, drawH);
   lastDrawnIndex = index;
+  forceRedraw = false;
 }
 
 /* ============================================================================
-   Batched Frame Preloader
+   Damped Frame Interpolation Loop (requestAnimationFrame)
    ============================================================================ */
-function loadSingleFrame(index) {
+function startRenderLoop() {
+  const lerpFactor = prefersReducedMotion ? 1 : 0.1;
+
+  function renderLoop() {
+    currentFrame += (targetFrame - currentFrame) * lerpFactor;
+    const rounded = Math.round(currentFrame);
+
+    if (forceRedraw || rounded !== lastDrawnIndex) {
+      drawFrame(rounded);
+    }
+
+    requestAnimationFrame(renderLoop);
+  }
+
+  requestAnimationFrame(renderLoop);
+}
+
+/* ============================================================================
+   Pre-decoded Image Caching (img.decode + createImageBitmap)
+   ============================================================================ */
+async function loadAndDecodeFrame(index) {
   return new Promise((resolve) => {
     const img = new Image();
     img.decoding = 'async';
     img.src = getFrameUrl(index);
 
-    const done = (success) => {
-      if (success) {
-        images[index] = img;
+    img.onload = async () => {
+      try {
+        if (typeof img.decode === 'function') {
+          await img.decode();
+        }
+        if (typeof createImageBitmap === 'function') {
+          frameCache[index] = await createImageBitmap(img);
+        } else {
+          frameCache[index] = img;
+        }
         loadedFlags[index] = true;
+        resolve(true);
+      } catch {
+        frameCache[index] = img;
+        loadedFlags[index] = true;
+        resolve(true);
       }
-      resolve(success);
     };
 
-    img.onload = () => done(true);
-    img.onerror = () => done(false);
+    img.onerror = () => resolve(false);
   });
 }
 
@@ -179,11 +213,11 @@ async function preloadFrames() {
     preloaderPercentEl.textContent = `${pct}%`;
   };
 
-  // Load priority batch first so the gate opens quickly
+  // Decode first 25 frames before revealing the Intro Gate
   const priorityTasks = [];
   for (let i = 0; i < priorityCount; i++) {
     priorityTasks.push(
-      loadSingleFrame(i).then(() => {
+      loadAndDecodeFrame(i).then(() => {
         loadedPriority += 1;
         updatePreloaderUI(loadedPriority);
       })
@@ -197,12 +231,12 @@ async function preloadFrames() {
   // Dismiss preloader smoothly
   preloaderEl.classList.add('is-done');
 
-  // Load remaining frames in small batches in the background
-  const batchSize = 6;
+  // Continue decoding remaining frames in small non-blocking batches
+  const batchSize = 5;
   for (let start = priorityCount; start < CONFIG.totalFrames; start += batchSize) {
     const batch = [];
     for (let i = start; i < Math.min(start + batchSize, CONFIG.totalFrames); i++) {
-      batch.push(loadSingleFrame(i));
+      batch.push(loadAndDecodeFrame(i));
     }
     await Promise.all(batch);
   }
@@ -268,66 +302,96 @@ function toggleAudio() {
 }
 
 /* ============================================================================
-   Intro Gate & GSAP ScrollTrigger Timeline
+   Lenis Smooth Scroll + GSAP ScrollTrigger Sync
    ============================================================================ */
+function initLenisAndGSAP() {
+  if (!window.gsap || !window.ScrollTrigger) return;
+  gsap.registerPlugin(ScrollTrigger);
+  gsap.ticker.lagSmoothing(0);
+
+  if (typeof window.Lenis === 'function' && !prefersReducedMotion) {
+    lenis = new Lenis({
+      lerp: 0.08,
+      smoothWheel: true,
+      syncTouch: true,
+    });
+
+    lenis.stop();
+    lenis.on('scroll', ScrollTrigger.update);
+
+    gsap.ticker.add((time) => {
+      lenis.raf(time * 1000);
+    });
+  }
+}
+
 function setupScrollAnimations() {
   if (scrollTimelineInitialized || !window.gsap || !window.ScrollTrigger) return;
   scrollTimelineInitialized = true;
 
-  gsap.registerPlugin(ScrollTrigger);
-
   const startScrubFrame = Math.max(0, Math.min(CONFIG.gateOpenEndFrame - 1, CONFIG.totalFrames - 1));
   const endScrubFrame = CONFIG.totalFrames - 1;
 
-  // Scrub canvas frames from gate-open frame to the final stage LED screen frame
-  gsap.fromTo(
-    playhead,
-    { frame: startScrubFrame },
-    {
-      frame: endScrubFrame,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: '#scroll-track',
-        start: 'top top',
-        end: 'bottom bottom',
-        scrub: prefersReducedMotion ? false : 0.5,
-        onUpdate: (self) => {
-          drawFrame(playhead.frame);
-          if (self.progress > 0.06) {
-            scrollIndicatorEl.classList.add('is-hidden');
-          } else {
-            scrollIndicatorEl.classList.remove('is-hidden');
-          }
-        },
-      },
-    }
-  );
+  // Drive targetFrame from scroll progress (damped inside renderLoop)
+  ScrollTrigger.create({
+    trigger: '#scroll-track',
+    start: 'top top',
+    end: 'bottom bottom',
+    onUpdate: (self) => {
+      targetFrame = startScrubFrame + self.progress * (endScrubFrame - startScrubFrame);
+      if (self.progress > 0.05) {
+        scrollIndicatorEl.classList.add('is-hidden');
+      } else {
+        scrollIndicatorEl.classList.remove('is-hidden');
+      }
+    },
+  });
 
-  // Master timeline syncing overlay sections with scroll progress
+  // GPU-friendly section transitions (strictly transform + opacity)
   const sectionsTl = gsap.timeline({
     scrollTrigger: {
       trigger: '#scroll-track',
       start: 'top top',
       end: 'bottom bottom',
-      scrub: prefersReducedMotion ? false : 0.5,
+      scrub: prefersReducedMotion ? false : 0.4,
     },
   });
 
-  // 1. Hero Section (0.00 -> 0.24)
+  // 1. Hero Section (0.02 -> 0.24)
   sectionsTl
-    .fromTo('#section-hero', { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.08, ease: 'power2.out' }, 0.02)
-    .to('#section-hero', { autoAlpha: 0, y: -20, duration: 0.07, ease: 'power2.in' }, 0.19)
+    .fromTo(
+      '#section-hero',
+      { autoAlpha: 0, y: 24, force3D: true },
+      { autoAlpha: 1, y: 0, duration: 0.08, ease: 'power2.out', force3D: true },
+      0.02
+    )
+    .to('#section-hero', { autoAlpha: 0, y: -20, duration: 0.07, ease: 'power2.in', force3D: true }, 0.19)
 
-  // 2. About Section (0.26 -> 0.52)
-    .fromTo('#section-about', { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.08, ease: 'power2.out' }, 0.27)
-    .to('#section-about', { autoAlpha: 0, y: -20, duration: 0.07, ease: 'power2.in' }, 0.46)
+  // 2. About Section (0.27 -> 0.52)
+    .fromTo(
+      '#section-about',
+      { autoAlpha: 0, y: 24, force3D: true },
+      { autoAlpha: 1, y: 0, duration: 0.08, ease: 'power2.out', force3D: true },
+      0.27
+    )
+    .to('#section-about', { autoAlpha: 0, y: -20, duration: 0.07, ease: 'power2.in', force3D: true }, 0.46)
 
-  // 3. Highlights Section (0.53 -> 0.76)
-    .fromTo('#section-highlights', { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.08, ease: 'power2.out' }, 0.54)
-    .to('#section-highlights', { autoAlpha: 0, y: -20, duration: 0.07, ease: 'power2.in' }, 0.72)
+  // 3. Highlights Section (0.54 -> 0.77)
+    .fromTo(
+      '#section-highlights',
+      { autoAlpha: 0, y: 24, force3D: true },
+      { autoAlpha: 1, y: 0, duration: 0.08, ease: 'power2.out', force3D: true },
+      0.54
+    )
+    .to('#section-highlights', { autoAlpha: 0, y: -20, duration: 0.07, ease: 'power2.in', force3D: true }, 0.72)
 
-  // 4. Event Details & Stage Pause Section (0.78 -> 1.00, stays visible at end)
-    .fromTo('#section-details', { autoAlpha: 0, y: 30 }, { autoAlpha: 1, y: 0, duration: 0.1, ease: 'power2.out' }, 0.80);
+  // 4. Event Details & Stage Pause Section (0.80 -> 1.00)
+    .fromTo(
+      '#section-details',
+      { autoAlpha: 0, y: 28, force3D: true },
+      { autoAlpha: 1, y: 0, duration: 0.1, ease: 'power2.out', force3D: true },
+      0.80
+    );
 }
 
 function handleEnterClick() {
@@ -337,28 +401,25 @@ function handleEnterClick() {
 
   fadeInAudio();
 
-  const targetGateFrame = Math.max(0, Math.min(CONFIG.gateOpenEndFrame - 1, CONFIG.totalFrames - 1));
+  const gateEndFrame = Math.max(0, Math.min(CONFIG.gateOpenEndFrame - 1, CONFIG.totalFrames - 1));
+  targetFrame = gateEndFrame;
 
   const finishGateOpen = () => {
     document.body.classList.remove('is-locked');
     scrollIndicatorEl.classList.remove('is-hidden');
+    if (lenis) lenis.start();
     setupScrollAnimations();
   };
 
-  if (prefersReducedMotion || !window.gsap) {
-    playhead.frame = targetGateFrame;
-    drawFrame(targetGateFrame);
+  if (prefersReducedMotion) {
+    currentFrame = gateEndFrame;
+    forceRedraw = true;
     finishGateOpen();
     return;
   }
 
-  gsap.to(playhead, {
-    frame: targetGateFrame,
-    duration: 1.6,
-    ease: 'power2.inOut',
-    onUpdate: () => drawFrame(playhead.frame),
-    onComplete: finishGateOpen,
-  });
+  // Let the damped interpolation loop smoothly animate the opening gate frames
+  setTimeout(finishGateOpen, 1200);
 }
 
 /* ============================================================================
@@ -412,7 +473,7 @@ function setupActions() {
   // Download .ics calendar file for February 2, 2027
   calendarBtn.addEventListener('click', () => {
     const startDate = new Date(CONFIG.eventDate);
-    const endDate = new Date(startDate.getTime() + 4 * 60 * 60 * 1000); // 4 hours duration
+    const endDate = new Date(startDate.getTime() + 4 * 60 * 60 * 1000);
 
     const formatICSDate = (d) =>
       d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
@@ -422,7 +483,7 @@ function setupActions() {
       'VERSION:2.0',
       'PRODID:-//Hadeeqa Indian English Medium School//Hues Fiesta//EN',
       'BEGIN:VEVENT',
-      `UID:hues-fiesta-2027@hadeeqa.edu`,
+      'UID:hues-fiesta-2027@hadeeqa.edu',
       `DTSTAMP:${formatICSDate(new Date())}`,
       `DTSTART:${formatICSDate(startDate)}`,
       `DTEND:${formatICSDate(endDate)}`,
@@ -470,6 +531,8 @@ function setupActions() {
 function init() {
   bindConfigText();
   initAudio();
+  initLenisAndGSAP();
+  startRenderLoop();
   startCountdown();
   setupActions();
 
