@@ -6,7 +6,7 @@
 const CONFIG = {
   // Image Sequence Settings
   // Defaulted to the existing `asset/ezgif-frame-001.jpg`..`240.jpg` files.
-  // If you move frames to `assets/frames/frame_0001.webp`, update these fields:
+  // If you convert to WebP in `assets/frames/frame_0001.webp`, update these:
   framePath: 'asset/',
   framePrefix: 'ezgif-frame-',
   frameExtension: 'jpg',
@@ -55,6 +55,10 @@ const audioToggleBtn = document.getElementById('audio-toggle');
 const audioLabelEl = document.getElementById('audio-label');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isMobile =
+  window.matchMedia('(max-width: 768px)').matches ||
+  'ontouchstart' in window ||
+  navigator.maxTouchPoints > 0;
 
 const frameCache = new Array(CONFIG.totalFrames);
 const loadedFlags = new Array(CONFIG.totalFrames).fill(false);
@@ -63,6 +67,10 @@ let targetFrame = 0;
 let currentFrame = 0;
 let lastDrawnIndex = -1;
 let forceRedraw = false;
+
+let lastViewportWidth = window.innerWidth;
+let lastViewportHeight = window.innerHeight;
+let resizeTimer = null;
 
 let lenis = null;
 let bgAudio = null;
@@ -97,12 +105,13 @@ function bindConfigText() {
 }
 
 /* ============================================================================
-   Canvas Sizing & Cover Drawing (Retina / 60fps Safe)
+   Canvas Sizing & Cover Drawing (Mobile DPR Cap + Resize Stability)
    ============================================================================ */
-function resizeCanvas() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+function applyCanvasSize() {
   const width = window.innerWidth;
   const height = window.innerHeight;
+  const maxDpr = width <= 768 ? 1.25 : 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
@@ -110,7 +119,27 @@ function resizeCanvas() {
   canvas.style.height = `${height}px`;
 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  lastViewportWidth = width;
+  lastViewportHeight = height;
   forceRedraw = true;
+}
+
+function handleResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const newWidth = window.innerWidth;
+    const newHeight = window.innerHeight;
+    const widthChanged = newWidth !== lastViewportWidth;
+    const significantHeightChange = Math.abs(newHeight - lastViewportHeight) > 100;
+
+    // Ignore mobile URL-bar show/hide height micro-resizes during scroll
+    if (widthChanged || significantHeightChange) {
+      applyCanvasSize();
+      if (window.ScrollTrigger) {
+        ScrollTrigger.refresh();
+      }
+    }
+  }, 150);
 }
 
 function findNearestLoadedFrame(targetIndex) {
@@ -126,34 +155,33 @@ function findNearestLoadedFrame(targetIndex) {
 
 function drawFrame(rawIndex) {
   const index = Math.max(0, Math.min(CONFIG.totalFrames - 1, Math.round(rawIndex)));
-  const drawable = findNearestLoadedFrame(index);
-  if (!drawable) return;
+  const img = findNearestLoadedFrame(index);
+  if (!img) return;
 
-  const iw = drawable.naturalWidth || drawable.width;
-  const ih = drawable.naturalHeight || drawable.height;
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
   if (!iw || !ih) return;
 
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const vw = lastViewportWidth;
+  const vh = lastViewportHeight;
 
-  // object-fit: cover math
+  // object-fit: cover math (fills 100% of opaque canvas, no clearRect needed)
   const scale = Math.max(vw / iw, vh / ih);
   const drawW = iw * scale;
   const drawH = ih * scale;
   const offsetX = (vw - drawW) * 0.5;
   const offsetY = (vh - drawH) * 0.5;
 
-  ctx.clearRect(0, 0, vw, vh);
-  ctx.drawImage(drawable, offsetX, offsetY, drawW, drawH);
+  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
   lastDrawnIndex = index;
   forceRedraw = false;
 }
 
 /* ============================================================================
-   Damped Frame Interpolation Loop (requestAnimationFrame)
+   Single RAF Damped Frame Interpolation Loop
    ============================================================================ */
 function startRenderLoop() {
-  const lerpFactor = prefersReducedMotion ? 1 : 0.1;
+  const lerpFactor = prefersReducedMotion ? 1 : 0.12;
 
   function renderLoop() {
     currentFrame += (targetFrame - currentFrame) * lerpFactor;
@@ -170,35 +198,45 @@ function startRenderLoop() {
 }
 
 /* ============================================================================
-   Pre-decoded Image Caching (img.decode + createImageBitmap)
+   Batched Frame Preloader with img.decode()
    ============================================================================ */
-async function loadAndDecodeFrame(index) {
+function loadAndDecodeFrame(index) {
   return new Promise((resolve) => {
     const img = new Image();
     img.decoding = 'async';
     img.src = getFrameUrl(index);
 
-    img.onload = async () => {
-      try {
-        if (typeof img.decode === 'function') {
-          await img.decode();
-        }
-        if (typeof createImageBitmap === 'function') {
-          frameCache[index] = await createImageBitmap(img);
-        } else {
-          frameCache[index] = img;
-        }
-        loadedFlags[index] = true;
-        resolve(true);
-      } catch {
-        frameCache[index] = img;
-        loadedFlags[index] = true;
-        resolve(true);
+    const finalize = () => {
+      frameCache[index] = img;
+      loadedFlags[index] = true;
+      resolve(true);
+    };
+
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(finalize).catch(finalize);
+      } else {
+        finalize();
       }
     };
 
     img.onerror = () => resolve(false);
   });
+}
+
+async function loadInBatches(startIndex, endIndex, batchSize, onEachDone) {
+  for (let start = startIndex; start < endIndex; start += batchSize) {
+    const batch = [];
+    const limit = Math.min(start + batchSize, endIndex);
+    for (let i = start; i < limit; i++) {
+      batch.push(
+        loadAndDecodeFrame(i).then((ok) => {
+          if (onEachDone) onEachDone(ok);
+        })
+      );
+    }
+    await Promise.all(batch);
+  }
 }
 
 async function preloadFrames() {
@@ -207,39 +245,22 @@ async function preloadFrames() {
   const priorityCount = Math.min(CONFIG.initialPreloadCount, CONFIG.totalFrames);
   let loadedPriority = 0;
 
-  const updatePreloaderUI = (count) => {
-    const pct = Math.min(100, Math.round((count / priorityCount) * 100));
+  const updatePreloaderUI = () => {
+    loadedPriority += 1;
+    const pct = Math.min(100, Math.round((loadedPriority / priorityCount) * 100));
     preloaderBarEl.style.width = `${pct}%`;
     preloaderPercentEl.textContent = `${pct}%`;
   };
 
-  // Decode first 25 frames before revealing the Intro Gate
-  const priorityTasks = [];
-  for (let i = 0; i < priorityCount; i++) {
-    priorityTasks.push(
-      loadAndDecodeFrame(i).then(() => {
-        loadedPriority += 1;
-        updatePreloaderUI(loadedPriority);
-      })
-    );
-  }
+  // Decode first 25 frames in controlled batches of 5 before showing Intro Gate
+  await loadInBatches(0, priorityCount, 5, updatePreloaderUI);
 
-  await Promise.all(priorityTasks);
-  resizeCanvas();
+  applyCanvasSize();
   drawFrame(0);
-
-  // Dismiss preloader smoothly
   preloaderEl.classList.add('is-done');
 
-  // Continue decoding remaining frames in small non-blocking batches
-  const batchSize = 5;
-  for (let start = priorityCount; start < CONFIG.totalFrames; start += batchSize) {
-    const batch = [];
-    for (let i = start; i < Math.min(start + batchSize, CONFIG.totalFrames); i++) {
-      batch.push(loadAndDecodeFrame(i));
-    }
-    await Promise.all(batch);
-  }
+  // Continue decoding remaining frames in small non-blocking batches of 4
+  loadInBatches(priorityCount, CONFIG.totalFrames, 4);
 }
 
 /* ============================================================================
@@ -302,18 +323,18 @@ function toggleAudio() {
 }
 
 /* ============================================================================
-   Lenis Smooth Scroll + GSAP ScrollTrigger Sync
+   Lenis (Desktop Only) + Native Mobile Touch Synced with GSAP ScrollTrigger
    ============================================================================ */
 function initLenisAndGSAP() {
   if (!window.gsap || !window.ScrollTrigger) return;
   gsap.registerPlugin(ScrollTrigger);
   gsap.ticker.lagSmoothing(0);
 
-  if (typeof window.Lenis === 'function' && !prefersReducedMotion) {
+  // Use Lenis on desktop only; let iOS/Android use native touch momentum
+  if (!isMobile && typeof window.Lenis === 'function' && !prefersReducedMotion) {
     lenis = new Lenis({
       lerp: 0.08,
       smoothWheel: true,
-      syncTouch: true,
     });
 
     lenis.stop();
@@ -331,29 +352,30 @@ function setupScrollAnimations() {
 
   const startScrubFrame = Math.max(0, Math.min(CONFIG.gateOpenEndFrame - 1, CONFIG.totalFrames - 1));
   const endScrubFrame = CONFIG.totalFrames - 1;
+  let indicatorHidden = false;
 
-  // Drive targetFrame from scroll progress (damped inside renderLoop)
+  // Drive targetFrame from scroll progress (interpolated inside renderLoop)
   ScrollTrigger.create({
     trigger: '#scroll-track',
     start: 'top top',
     end: 'bottom bottom',
     onUpdate: (self) => {
       targetFrame = startScrubFrame + self.progress * (endScrubFrame - startScrubFrame);
-      if (self.progress > 0.05) {
-        scrollIndicatorEl.classList.add('is-hidden');
-      } else {
-        scrollIndicatorEl.classList.remove('is-hidden');
+      const shouldHide = self.progress > 0.05;
+      if (shouldHide !== indicatorHidden) {
+        indicatorHidden = shouldHide;
+        scrollIndicatorEl.classList.toggle('is-hidden', shouldHide);
       }
     },
   });
 
-  // GPU-friendly section transitions (strictly transform + opacity)
+  // GPU-only section transitions (strictly transform + opacity)
   const sectionsTl = gsap.timeline({
     scrollTrigger: {
       trigger: '#scroll-track',
       start: 'top top',
       end: 'bottom bottom',
-      scrub: prefersReducedMotion ? false : 0.4,
+      scrub: prefersReducedMotion ? false : 0.35,
     },
   });
 
@@ -418,12 +440,11 @@ function handleEnterClick() {
     return;
   }
 
-  // Let the damped interpolation loop smoothly animate the opening gate frames
-  setTimeout(finishGateOpen, 1200);
+  setTimeout(finishGateOpen, 1100);
 }
 
 /* ============================================================================
-   Live Countdown Timer
+   Live Countdown Timer (Diffed DOM Writes)
    ============================================================================ */
 function startCountdown() {
   const daysEl = document.getElementById('cd-days');
@@ -432,20 +453,20 @@ function startCountdown() {
   const secsEl = document.getElementById('cd-secs');
 
   const targetMs = new Date(CONFIG.eventDate).getTime();
+  let prev = { d: '', h: '', m: '', s: '' };
 
   const tick = () => {
-    const now = Date.now();
-    const diff = Math.max(0, targetMs - now);
+    const diff = Math.max(0, targetMs - Date.now());
 
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-    const mins = Math.floor((diff / (1000 * 60)) % 60);
-    const secs = Math.floor((diff / 1000) % 60);
+    const d = String(Math.floor(diff / (1000 * 60 * 60 * 24))).padStart(2, '0');
+    const h = String(Math.floor((diff / (1000 * 60 * 60)) % 24)).padStart(2, '0');
+    const m = String(Math.floor((diff / (1000 * 60)) % 60)).padStart(2, '0');
+    const s = String(Math.floor((diff / 1000) % 60)).padStart(2, '0');
 
-    daysEl.textContent = String(days).padStart(2, '0');
-    hoursEl.textContent = String(hours).padStart(2, '0');
-    minsEl.textContent = String(mins).padStart(2, '0');
-    secsEl.textContent = String(secs).padStart(2, '0');
+    if (d !== prev.d) { daysEl.textContent = d; prev.d = d; }
+    if (h !== prev.h) { hoursEl.textContent = h; prev.h = h; }
+    if (m !== prev.m) { minsEl.textContent = m; prev.m = m; }
+    if (s !== prev.s) { secsEl.textContent = s; prev.s = s; }
   };
 
   tick();
@@ -470,7 +491,7 @@ function setupActions() {
   );
   whatsappBtn.href = `https://wa.me/${CONFIG.whatsappNumber}?text=${rsvpMessage}`;
 
-  // Download .ics calendar file for February 2, 2027
+  // Download .ics calendar file for February 2, 2027 (09:00 AM IST)
   calendarBtn.addEventListener('click', () => {
     const startDate = new Date(CONFIG.eventDate);
     const endDate = new Date(startDate.getTime() + 4 * 60 * 60 * 1000);
@@ -536,7 +557,7 @@ function init() {
   startCountdown();
   setupActions();
 
-  window.addEventListener('resize', resizeCanvas, { passive: true });
+  window.addEventListener('resize', handleResize, { passive: true });
   enterBtn.addEventListener('click', handleEnterClick);
   audioToggleBtn.addEventListener('click', toggleAudio);
 
