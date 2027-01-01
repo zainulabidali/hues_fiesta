@@ -22,7 +22,6 @@
     property="og:description"
     content="Celebration of Talents • Annual Meet on 02 February 2027 • Near Chillies Hyper Market, Theruvath. Tap to open your digital invitation!"
   />
-  <!-- Update og:image to assets/poster.jpg if you add a dedicated poster image -->
   <meta property="og:image" content="asset/ezgif-frame-240.jpg" />
   <meta property="og:image:alt" content="Hues Fiesta — Hadeeqa Indian English Medium School Annual Meet" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -58,15 +57,31 @@
       <div class="preloader-bar-track" aria-hidden="true">
         <div id="preloader-bar" class="preloader-bar-fill"></div>
       </div>
-      <p id="preloader-percent" class="preloader-percent">0%</p>
+      <p id="preloader-percent" class="preloader-percent">Loading invitation...</p>
     </div>
   </div>
 
-  <!-- Fixed Fullscreen Canvas -->
-  <div class="canvas-stage" aria-hidden="true">
-    <canvas id="hero-canvas"></canvas>
-    <div id="canvas-vignette" class="canvas-vignette"></div>
+  <!-- Fixed Fullscreen Video Background Stage (Tap to Pause/Play Video) -->
+  <div id="video-stage" class="video-stage" role="button" tabindex="0" aria-label="Tap background video to play or pause">
+    <video
+      id="bg-video"
+      class="bg-video"
+      muted
+      playsinline
+      webkit-playsinline
+      preload="auto"
+    ></video>
+    <div class="canvas-vignette" aria-hidden="true"></div>
+    <div id="tap-feedback" class="tap-feedback" aria-hidden="true">
+      <svg id="tap-feedback-icon" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="6" y="4" width="4" height="16" rx="1" />
+        <rect x="14" y="4" width="4" height="16" rx="1" />
+      </svg>
+    </div>
   </div>
+
+  <!-- Independent Background Audio Element -->
+  <audio id="bg-audio" preload="none" loop></audio>
 
   <!-- Floating Audio Toggle Button -->
   <button
@@ -85,7 +100,7 @@
     <span id="audio-label" class="audio-label">Music Off</span>
   </button>
 
-  <!-- Intro Gate / Tap to Enter Overlay -->
+  <!-- Intro Gate / Open Invitation Overlay -->
   <section id="intro-gate" class="intro-gate" aria-label="Invitation Entrance">
     <div class="intro-gate-inner glass-card">
       <span class="badge-pill">Annual Meet 2027</span>

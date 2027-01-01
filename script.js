@@ -1,26 +1,13 @@
 /**
  * ============================================================================
- * CONFIG — Edit all invitation, frame sequence, and contact settings here
+ * CONFIG — Edit all invitation, video, audio, and contact settings here
  * ============================================================================
  */
 const CONFIG = {
-  // Image Sequence Settings
-  // Defaulted to the existing `asset/ezgif-frame-001.jpg`..`240.jpg` files.
-  // If you convert to WebP in `assets/frames/frame_0001.webp`, update these:
-  framePath: 'asset/',
-  framePrefix: 'ezgif-frame-',
-  frameExtension: 'jpg',
-  totalFrames: 240,
-  padLength: 3,
-  startFrame: 1,
-
-  // Number of frames to play automatically when tapping "Open Invitation"
-  gateOpenEndFrame: 36,
-  // Priority frames to decode before showing the intro gate
-  initialPreloadCount: 25,
-
-  // Audio Settings
-  musicPath: 'assets/bg-music.mpeg',
+  // Media Paths
+  videoPath: 'assets/invitation.mp4',
+  musicPath: 'assets/bg-music.mpeg', // Update to 'assets/bg-music.mp3' if using an MP3
+  posterPath: 'asset/ezgif-frame-001.jpg',
   musicVolume: 0.45,
 
   // Event Details
@@ -40,19 +27,22 @@ const CONFIG = {
 /* ============================================================================
    DOM References & State
    ============================================================================ */
-const canvas = document.getElementById('hero-canvas');
-const ctx = canvas.getContext('2d', { alpha: false });
-
 const preloaderEl = document.getElementById('preloader');
 const preloaderBarEl = document.getElementById('preloader-bar');
 const preloaderPercentEl = document.getElementById('preloader-percent');
 
+const videoStageEl = document.getElementById('video-stage');
+const bgVideo = document.getElementById('bg-video');
+const tapFeedbackEl = document.getElementById('tap-feedback');
+const tapFeedbackIconEl = document.getElementById('tap-feedback-icon');
+
+const bgAudio = document.getElementById('bg-audio');
+const audioToggleBtn = document.getElementById('audio-toggle');
+const audioLabelEl = document.getElementById('audio-label');
+
 const introGateEl = document.getElementById('intro-gate');
 const enterBtn = document.getElementById('enter-btn');
 const scrollIndicatorEl = document.getElementById('scroll-indicator');
-
-const audioToggleBtn = document.getElementById('audio-toggle');
-const audioLabelEl = document.getElementById('audio-label');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const isMobile =
@@ -60,33 +50,25 @@ const isMobile =
   'ontouchstart' in window ||
   navigator.maxTouchPoints > 0;
 
-const frameCache = new Array(CONFIG.totalFrames);
-const loadedFlags = new Array(CONFIG.totalFrames).fill(false);
-
-let targetFrame = 0;
-let currentFrame = 0;
-let lastDrawnIndex = -1;
-let forceRedraw = false;
-
-let lastViewportWidth = window.innerWidth;
-let lastViewportHeight = window.innerHeight;
-let resizeTimer = null;
+// Playback & Scroll Mode: 'idle' | 'auto' | 'paused' | 'manual' | 'ended'
+let mode = 'idle';
+let videoDuration = 0;
+let targetVideoTime = 0;
+let currentVideoTime = 0;
+let tapFeedbackTimer = null;
 
 let lenis = null;
-let bgAudio = null;
 let isAudioPlaying = false;
 let audioAvailable = true;
 let scrollTimelineInitialized = false;
 
+const ICON_PAUSE =
+  '<rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" />';
+const ICON_PLAY = '<polygon points="6,4 20,12 6,20" />';
+
 /* ============================================================================
    Helpers
    ============================================================================ */
-function getFrameUrl(zeroBasedIndex) {
-  const frameNumber = CONFIG.startFrame + zeroBasedIndex;
-  const padded = String(frameNumber).padStart(CONFIG.padLength, '0');
-  return `${CONFIG.framePath}${CONFIG.framePrefix}${padded}.${CONFIG.frameExtension}`;
-}
-
 function bindConfigText() {
   const map = {
     schoolName: CONFIG.schoolName,
@@ -104,173 +86,175 @@ function bindConfigText() {
   });
 }
 
+function getMaxScroll() {
+  return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+}
+
+function showTapFeedback(isPaused) {
+  tapFeedbackIconEl.innerHTML = isPaused ? ICON_PAUSE : ICON_PLAY;
+  tapFeedbackEl.classList.add('is-visible');
+  clearTimeout(tapFeedbackTimer);
+  tapFeedbackTimer = setTimeout(() => {
+    tapFeedbackEl.classList.remove('is-visible');
+  }, 650);
+}
+
 /* ============================================================================
-   Canvas Sizing & Cover Drawing (Mobile DPR Cap + Resize Stability)
+   Video Setup & Preloader
    ============================================================================ */
-function applyCanvasSize() {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  const maxDpr = width <= 768 ? 1.25 : 2;
-  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-
-  canvas.width = Math.round(width * dpr);
-  canvas.height = Math.round(height * dpr);
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
-
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  lastViewportWidth = width;
-  lastViewportHeight = height;
-  forceRedraw = true;
-}
-
-function handleResize() {
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    const newWidth = window.innerWidth;
-    const newHeight = window.innerHeight;
-    const widthChanged = newWidth !== lastViewportWidth;
-    const significantHeightChange = Math.abs(newHeight - lastViewportHeight) > 100;
-
-    // Ignore mobile URL-bar show/hide height micro-resizes during scroll
-    if (widthChanged || significantHeightChange) {
-      applyCanvasSize();
-      if (window.ScrollTrigger) {
-        ScrollTrigger.refresh();
-      }
-    }
-  }, 150);
-}
-
-function findNearestLoadedFrame(targetIndex) {
-  if (loadedFlags[targetIndex]) return frameCache[targetIndex];
-  for (let offset = 1; offset < CONFIG.totalFrames; offset++) {
-    const prev = targetIndex - offset;
-    if (prev >= 0 && loadedFlags[prev]) return frameCache[prev];
-    const next = targetIndex + offset;
-    if (next < CONFIG.totalFrames && loadedFlags[next]) return frameCache[next];
+function initVideo() {
+  if (CONFIG.posterPath) {
+    bgVideo.poster = CONFIG.posterPath;
   }
-  return null;
-}
+  bgVideo.src = CONFIG.videoPath;
+  bgVideo.muted = true;
+  bgVideo.playsInline = true;
+  bgVideo.preload = 'auto';
 
-function drawFrame(rawIndex) {
-  const index = Math.max(0, Math.min(CONFIG.totalFrames - 1, Math.round(rawIndex)));
-  const img = findNearestLoadedFrame(index);
-  if (!img) return;
+  document.body.classList.add('is-locked');
 
-  const iw = img.naturalWidth || img.width;
-  const ih = img.naturalHeight || img.height;
-  if (!iw || !ih) return;
+  let dismissed = false;
+  const dismissPreloader = () => {
+    if (dismissed) return;
+    dismissed = true;
+    preloaderBarEl.style.width = '100%';
+    preloaderPercentEl.textContent = 'Ready';
+    preloaderEl.classList.add('is-done');
+  };
 
-  const vw = lastViewportWidth;
-  const vh = lastViewportHeight;
+  bgVideo.addEventListener('loadedmetadata', () => {
+    videoDuration = bgVideo.duration || 0;
+    preloaderBarEl.style.width = '75%';
+  });
 
-  // object-fit: cover math (fills 100% of opaque canvas, no clearRect needed)
-  const scale = Math.max(vw / iw, vh / ih);
-  const drawW = iw * scale;
-  const drawH = ih * scale;
-  const offsetX = (vw - drawW) * 0.5;
-  const offsetY = (vh - drawH) * 0.5;
+  bgVideo.addEventListener('canplay', dismissPreloader, { once: true });
+  bgVideo.addEventListener('loadeddata', dismissPreloader, { once: true });
+  bgVideo.addEventListener('error', dismissPreloader, { once: true });
 
-  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
-  lastDrawnIndex = index;
-  forceRedraw = false;
-}
+  // Safety timeout so slow connections never stall on preloader
+  setTimeout(dismissPreloader, 2500);
 
-/* ============================================================================
-   Single RAF Damped Frame Interpolation Loop
-   ============================================================================ */
-function startRenderLoop() {
-  const lerpFactor = prefersReducedMotion ? 1 : 0.12;
-
-  function renderLoop() {
-    currentFrame += (targetFrame - currentFrame) * lerpFactor;
-    const rounded = Math.round(currentFrame);
-
-    if (forceRedraw || rounded !== lastDrawnIndex) {
-      drawFrame(rounded);
+  // When video finishes, freeze on final stage frame & lock scroll at Save the Date
+  bgVideo.addEventListener('ended', () => {
+    if (mode !== 'auto') return;
+    mode = 'ended';
+    bgVideo.pause();
+    const maxScroll = getMaxScroll();
+    window.scrollTo(0, maxScroll);
+    if (window.ScrollTrigger) {
+      ScrollTrigger.update();
     }
-
-    requestAnimationFrame(renderLoop);
-  }
-
-  requestAnimationFrame(renderLoop);
-}
-
-/* ============================================================================
-   Batched Frame Preloader with img.decode()
-   ============================================================================ */
-function loadAndDecodeFrame(index) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = getFrameUrl(index);
-
-    const finalize = () => {
-      frameCache[index] = img;
-      loadedFlags[index] = true;
-      resolve(true);
-    };
-
-    img.onload = () => {
-      if (typeof img.decode === 'function') {
-        img.decode().then(finalize).catch(finalize);
-      } else {
-        finalize();
-      }
-    };
-
-    img.onerror = () => resolve(false);
   });
 }
 
-async function loadInBatches(startIndex, endIndex, batchSize, onEachDone) {
-  for (let start = startIndex; start < endIndex; start += batchSize) {
-    const batch = [];
-    const limit = Math.min(start + batchSize, endIndex);
-    for (let i = start; i < limit; i++) {
-      batch.push(
-        loadAndDecodeFrame(i).then((ok) => {
-          if (onEachDone) onEachDone(ok);
-        })
-      );
+/* ============================================================================
+   Single RAF Loop: Auto-Scroll Sync + Manual Damped Video Scrubbing
+   ============================================================================ */
+function startSyncLoop() {
+  const lerpFactor = prefersReducedMotion ? 1 : 0.14;
+
+  function rafLoop() {
+    if (videoDuration > 0) {
+      if (mode === 'auto') {
+        const progress = Math.max(0, Math.min(1, bgVideo.currentTime / videoDuration));
+        const maxScroll = getMaxScroll();
+        window.scrollTo(0, progress * maxScroll);
+        currentVideoTime = bgVideo.currentTime;
+        targetVideoTime = bgVideo.currentTime;
+        if (window.ScrollTrigger) {
+          ScrollTrigger.update();
+        }
+      } else if (mode === 'manual') {
+        currentVideoTime += (targetVideoTime - currentVideoTime) * lerpFactor;
+        if (Math.abs(bgVideo.currentTime - currentVideoTime) > 0.04) {
+          bgVideo.currentTime = currentVideoTime;
+        }
+      }
     }
-    await Promise.all(batch);
+
+    requestAnimationFrame(rafLoop);
   }
-}
 
-async function preloadFrames() {
-  document.body.classList.add('is-locked');
-
-  const priorityCount = Math.min(CONFIG.initialPreloadCount, CONFIG.totalFrames);
-  let loadedPriority = 0;
-
-  const updatePreloaderUI = () => {
-    loadedPriority += 1;
-    const pct = Math.min(100, Math.round((loadedPriority / priorityCount) * 100));
-    preloaderBarEl.style.width = `${pct}%`;
-    preloaderPercentEl.textContent = `${pct}%`;
-  };
-
-  // Decode first 25 frames in controlled batches of 5 before showing Intro Gate
-  await loadInBatches(0, priorityCount, 5, updatePreloaderUI);
-
-  applyCanvasSize();
-  drawFrame(0);
-  preloaderEl.classList.add('is-done');
-
-  // Continue decoding remaining frames in small non-blocking batches of 4
-  loadInBatches(priorityCount, CONFIG.totalFrames, 4);
+  requestAnimationFrame(rafLoop);
 }
 
 /* ============================================================================
-   Background Audio Control (Graceful Fallback if Missing)
+   Tap Video Background (Pause/Resume Video & Auto-Scroll; Music Continues)
+   ============================================================================ */
+function handleStageTap() {
+  if (!introGateEl.classList.contains('is-dismissed')) return;
+
+  if (mode === 'auto') {
+    mode = 'paused';
+    bgVideo.pause();
+    showTapFeedback(true);
+    return;
+  }
+
+  // Resume auto-play + auto-scroll from current position (or restart if ended)
+  if (mode === 'ended' || (videoDuration > 0 && bgVideo.currentTime >= videoDuration - 0.05)) {
+    bgVideo.currentTime = 0;
+    window.scrollTo(0, 0);
+  } else if (mode === 'manual' && videoDuration > 0) {
+    const maxScroll = getMaxScroll();
+    const progress = maxScroll > 0 ? window.scrollY / maxScroll : 0;
+    bgVideo.currentTime = Math.max(0, Math.min(videoDuration, progress * videoDuration));
+  }
+
+  mode = 'auto';
+  if (lenis) lenis.stop();
+  bgVideo.play().catch(() => {});
+  showTapFeedback(false);
+}
+
+function setupInteractionHandlers() {
+  // Tap empty background / video stage to pause or resume video + auto-scroll
+  videoStageEl.addEventListener('click', handleStageTap);
+
+  videoStageEl.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (!introGateEl.classList.contains('is-dismissed')) return;
+      e.preventDefault();
+      handleStageTap();
+    }
+  });
+
+  // Prevent taps on cards, buttons, and links from toggling video play/pause
+  document.querySelectorAll('.story-card, .details-card, a, button').forEach((el) => {
+    if (el === enterBtn || el === audioToggleBtn) return;
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+  });
+
+  // Cancel auto-scroll immediately when the user manually swipes or wheels
+  const cancelAutoScrollForManual = (e) => {
+    if (!introGateEl.classList.contains('is-dismissed')) return;
+    if (e.target && e.target.closest && e.target.closest('#audio-toggle')) return;
+
+    if (mode === 'auto') {
+      mode = 'manual';
+      bgVideo.pause();
+      currentVideoTime = bgVideo.currentTime;
+      targetVideoTime = bgVideo.currentTime;
+      if (lenis) lenis.start();
+    } else if (mode === 'paused' || mode === 'ended') {
+      mode = 'manual';
+      if (lenis) lenis.start();
+    }
+  };
+
+  window.addEventListener('wheel', cancelAutoScrollForManual, { passive: true });
+  window.addEventListener('touchmove', cancelAutoScrollForManual, { passive: true });
+}
+
+/* ============================================================================
+   Independent Background Audio Control (<audio> Element)
    ============================================================================ */
 function initAudio() {
-  bgAudio = new Audio(CONFIG.musicPath);
+  bgAudio.src = CONFIG.musicPath;
   bgAudio.loop = true;
   bgAudio.volume = 0;
-  bgAudio.preload = 'none';
 
   bgAudio.addEventListener('error', () => {
     audioAvailable = false;
@@ -282,7 +266,7 @@ function initAudio() {
 }
 
 function fadeInAudio() {
-  if (!bgAudio || !audioAvailable) return;
+  if (!audioAvailable) return;
 
   const playPromise = bgAudio.play();
   if (playPromise && typeof playPromise.then === 'function') {
@@ -308,8 +292,9 @@ function fadeInAudio() {
   }
 }
 
-function toggleAudio() {
-  if (!bgAudio || !audioAvailable) return;
+function toggleAudio(e) {
+  if (e) e.stopPropagation();
+  if (!audioAvailable) return;
 
   if (isAudioPlaying) {
     bgAudio.pause();
@@ -323,14 +308,13 @@ function toggleAudio() {
 }
 
 /* ============================================================================
-   Lenis (Desktop Only) + Native Mobile Touch Synced with GSAP ScrollTrigger
+   Lenis (Desktop Manual Scroll Only) + GSAP ScrollTrigger
    ============================================================================ */
 function initLenisAndGSAP() {
   if (!window.gsap || !window.ScrollTrigger) return;
   gsap.registerPlugin(ScrollTrigger);
   gsap.ticker.lagSmoothing(0);
 
-  // Use Lenis on desktop only; let iOS/Android use native touch momentum
   if (!isMobile && typeof window.Lenis === 'function' && !prefersReducedMotion) {
     lenis = new Lenis({
       lerp: 0.08,
@@ -350,17 +334,17 @@ function setupScrollAnimations() {
   if (scrollTimelineInitialized || !window.gsap || !window.ScrollTrigger) return;
   scrollTimelineInitialized = true;
 
-  const startScrubFrame = Math.max(0, Math.min(CONFIG.gateOpenEndFrame - 1, CONFIG.totalFrames - 1));
-  const endScrubFrame = CONFIG.totalFrames - 1;
   let indicatorHidden = false;
 
-  // Drive targetFrame from scroll progress (interpolated inside renderLoop)
   ScrollTrigger.create({
     trigger: '#scroll-track',
     start: 'top top',
     end: 'bottom bottom',
     onUpdate: (self) => {
-      targetFrame = startScrubFrame + self.progress * (endScrubFrame - startScrubFrame);
+      if (mode === 'manual' && videoDuration > 0) {
+        targetVideoTime = self.progress * videoDuration;
+      }
+
       const shouldHide = self.progress > 0.05;
       if (shouldHide !== indicatorHidden) {
         indicatorHidden = shouldHide;
@@ -416,31 +400,32 @@ function setupScrollAnimations() {
     );
 }
 
-function handleEnterClick() {
+function handleEnterClick(e) {
+  if (e) e.stopPropagation();
   enterBtn.disabled = true;
   introGateEl.classList.add('is-dismissed');
   audioToggleBtn.classList.remove('is-hidden');
+  scrollIndicatorEl.classList.remove('is-hidden');
 
+  document.body.classList.remove('is-locked');
+  setupScrollAnimations();
+
+  // Unlock and play independent background music
   fadeInAudio();
 
-  const gateEndFrame = Math.max(0, Math.min(CONFIG.gateOpenEndFrame - 1, CONFIG.totalFrames - 1));
-  targetFrame = gateEndFrame;
+  // Start video playback + synchronized auto-scroll together
+  bgVideo.currentTime = 0;
+  window.scrollTo(0, 0);
+  mode = prefersReducedMotion ? 'manual' : 'auto';
 
-  const finishGateOpen = () => {
-    document.body.classList.remove('is-locked');
-    scrollIndicatorEl.classList.remove('is-hidden');
-    if (lenis) lenis.start();
-    setupScrollAnimations();
-  };
-
-  if (prefersReducedMotion) {
-    currentFrame = gateEndFrame;
-    forceRedraw = true;
-    finishGateOpen();
-    return;
+  if (mode === 'auto') {
+    bgVideo.play().catch(() => {
+      mode = 'manual';
+      if (lenis) lenis.start();
+    });
+  } else if (lenis) {
+    lenis.start();
   }
-
-  setTimeout(finishGateOpen, 1100);
 }
 
 /* ============================================================================
@@ -551,17 +536,16 @@ function setupActions() {
    ============================================================================ */
 function init() {
   bindConfigText();
+  initVideo();
   initAudio();
   initLenisAndGSAP();
-  startRenderLoop();
+  startSyncLoop();
+  setupInteractionHandlers();
   startCountdown();
   setupActions();
 
-  window.addEventListener('resize', handleResize, { passive: true });
   enterBtn.addEventListener('click', handleEnterClick);
   audioToggleBtn.addEventListener('click', toggleAudio);
-
-  preloadFrames();
 }
 
 if (document.readyState === 'loading') {
