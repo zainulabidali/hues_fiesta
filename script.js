@@ -26,9 +26,9 @@ const CONFIG = {
   // Event Details
   schoolName: 'Hadeeqa Indian English Medium School',
   eventName: 'Hues Fiesta',
-  eventDate: '2027-02-02T16:00:00+05:30',
+  eventDate: '2027-02-02T09:00:00+05:30',
   eventDateDisplay: '02 February 2027',
-  eventTime: '04:00 PM Onwards',
+  eventTime: '09:00 AM Onwards',
   venueName: 'Near Chillies Hyper Market | Theruvath',
 
   // Links & Contact
